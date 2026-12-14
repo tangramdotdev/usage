@@ -11063,6 +11063,7 @@ pub fn emit_arg_group(group: &ArgGroup) -> TokenStream {
         let cfg = &member.cfg_attrs;
         let long = &member.name;
         let shorts: Vec<u8> = member.short.map(|short| short as u8).into_iter().collect();
+        let allow_hyphen_values = member.allow_hyphen_values;
         let shape = if member.value_ty.is_some() {
             quote!(usage_argv::Flag::VALUE)
         } else {
@@ -11075,6 +11076,7 @@ pub fn emit_arg_group(group: &ArgGroup) -> TokenStream {
                 name: #long,
                 longs: &[#long],
                 shorts: &[#(#shorts),*],
+                allow_hyphen_values: #allow_hyphen_values,
                 ..#shape
             };
         }
