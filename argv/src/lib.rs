@@ -2604,6 +2604,13 @@ impl<'t: 'v, 'a, 'v> Parser<'t, 'a, 'v> {
         };
 
         if let Some(flag) = self.find_long(name) {
+            if attached.is_some()
+                && !flag.takes_value
+                && !flag.bool_value
+                && self.unknown_flags == UnknownFlags::Error
+            {
+                return Err(Error::UnexpectedArg { token });
+            }
             let value = if flag.takes_value {
                 match attached {
                     Some(v) => Some(v),
@@ -2630,6 +2637,9 @@ impl<'t: 'v, 'a, 'v> Parser<'t, 'a, 'v> {
         }
 
         if let Some(flag) = self.find_negation(name) {
+            if attached.is_some() && !flag.bool_value && self.unknown_flags == UnknownFlags::Error {
+                return Err(Error::UnexpectedArg { token });
+            }
             return Ok(Event::Flag {
                 flag,
                 value: if flag.bool_value {
