@@ -2480,6 +2480,17 @@ impl<'t: 'v, 'a, 'v> Parser<'t, 'a, 'v> {
             return Some(Ok(Event::ClauseSeparator { clause: *clause }));
         }
 
+        // Once the final automatic argument has started, a separator is data.
+        if token == b"--"
+            && self.arg_taken > 0
+            && self.arg_pos + 1 == self.current_args().len()
+            && self
+                .next_arg()
+                .is_some_and(|arg| arg.double_dash == DoubleDash::Automatic)
+        {
+            return Some(self.word(token));
+        }
+
         // An automatic trailing argument stops flag interpretation without consuming an
         // explicit separator. A later `--` must still unlock a required trailing argument
         // (clap's `last`), while a separator already consumed makes every later `--` data.
