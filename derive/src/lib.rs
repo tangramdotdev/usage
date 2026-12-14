@@ -309,6 +309,7 @@
 //! | `arg_group` | the flags come from the field's type, which derives [`ArgGroup`]; `Vec<T>` preserves a `multiple` group's occurrence order |
 //! | `value_hint = usage_rs::ValueHint::FilePath` | ask the shell for paths, executables, or forwarded command argv |
 //! | `extensions("toml", "yaml")` | limit a file-path hint to these extensions while retaining directories |
+//! | `value_parser = parser` | convert a scalar with a function taking `&str` (`&OsStr` for `OsString` or `PathBuf`) and returning a `Result` |
 //! | `arg` | force a field to be positional |
 //! | `value_name = "NAME"` | a positional name, or the placeholder for a flag value |
 //! | `choices("a", "b")` | accepted values; typed conversion still uses the field type's `FromStr` |

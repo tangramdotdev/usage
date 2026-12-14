@@ -20,8 +20,9 @@ that need a decision.
   `args_override_self = false`.
 - **`from_global`.** Unsupported. Read the global field from the type that declares it and pass
   it to the command as context.
-- **`value_parser` callbacks.** A Rust closure can't travel in a portable spec. Use the field
-  type's `FromStr`, a `ValueEnum`, literal choices, or a portable `validate` expression.
+- **`value_parser` callbacks.** Use `#[usage(value_parser = parse_format)]` with a function
+  that takes `&str` (`&OsStr` for `OsString` or `PathBuf`) and returns a `Result`. The function
+  runs in Rust only. Use `choices(...)` or `validate` for constraints that travel in the spec.
 - **`value_optional`.** `#[usage(value_optional)]` changes help and spec presentation only. To
   actually accept a bare flag, bind it with `default_missing` or an `Option<Option<T>>` field.
 - **Relationships across `flatten` and on positionals.** A few aren't available at binding time;
