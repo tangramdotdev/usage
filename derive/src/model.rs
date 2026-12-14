@@ -6801,6 +6801,7 @@ pub struct ArgGroupMember {
     pub value_name: Option<String>,
     /// Bind the payload through its `ValueEnum` declaration rather than `FromStr`.
     pub value_enum: bool,
+    pub allow_hyphen_values: bool,
     pub cfg_attrs: Vec<syn::Attribute>,
 }
 
@@ -6875,6 +6876,7 @@ impl ArgGroup {
                 value_ty,
                 value_name: None,
                 value_enum: false,
+                allow_hyphen_values: false,
                 cfg_attrs,
             };
             for attr in attrs(&variant.attrs) {
@@ -6888,6 +6890,7 @@ impl ArgGroup {
                         "short" => member.short = Some(char_value(&meta)?),
                         "help" => member.help = Some(string_value(&meta)?),
                         "long_help" => member.long_help = Some(string_value(&meta)?),
+                        "allow_hyphen_values" => member.allow_hyphen_values = flag_value(&meta)?,
                         "hide" => member.hide = flag_value(&meta)?,
                         "value_name" => member.value_name = Some(string_value(&meta)?),
                         "value_enum" => {
@@ -6913,12 +6916,18 @@ impl ArgGroup {
                                 format!(
                                     "unknown option `{other}` on a group member; a variant \
                                      takes `long`, `name`, `short`, `help`, `long_help`, \
-                                     `hide`, `value_name`, or `value_enum` here"
+                                     `hide`, `allow_hyphen_values`, `value_name`, or `value_enum` here"
                                 ),
                             ));
                         }
                     }
                 }
+            }
+            if member.allow_hyphen_values && member.value_ty.is_none() {
+                return Err(syn::Error::new_spanned(
+                    &variant.ident,
+                    "`allow_hyphen_values` requires a value-taking group member",
+                ));
             }
             if member.name.is_empty() {
                 return Err(syn::Error::new_spanned(

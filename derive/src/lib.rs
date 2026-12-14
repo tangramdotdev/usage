@@ -596,7 +596,7 @@ pub fn derive_value_enum(input: TokenStream) -> TokenStream {
 /// a hand-written group produces, and a missing member of a required one is the same
 /// [`Error::MissingGroup`](usage_argv::Error::MissingGroup). A tuple variant with one field is a
 /// value-taking member such as `Migrate(Source)`; `value_name` and `value_enum` describe that
-/// payload exactly as they do on an ordinary flag.
+/// payload exactly as they do on an ordinary flag. Use `allow_hyphen_values` to accept a detached value beginning with a dash.
 ///
 /// `#[usage(multiple)]` changes the group into an ordered instruction stream. Hold it as
 /// `Vec<Mode>` and every occurrence is returned in argv order, including interleaved variants.
