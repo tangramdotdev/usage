@@ -381,6 +381,7 @@ pub struct Field {
     pub select: bool,
     /// Explicit placement within its help section.
     pub display_order: Option<usize>,
+    pub index: Option<usize>,
     /// What supplying this flag does to the world, when it says.
     ///
     /// A flag can only *raise* what its command does — `--dry-run` does not make a writing
@@ -1316,6 +1317,32 @@ impl Cli {
                 cli.rename_all_env,
                 cli.subcommand_negates_reqs,
             )?);
+        }
+        // Allow positional order to differ from the declaration order.
+        if cli.fields.iter().any(|f| f.index.is_some()) {
+            let mut positions = Vec::new();
+            for (slot, field) in cli.fields.iter().enumerate() {
+                if matches!(field.kind, Kind::Arg { .. }) {
+                    positions.push(slot);
+                } else if field.index.is_some() {
+                    return Err(syn::Error::new_spanned(
+                        &field.ident,
+                        "only positional arguments take an index",
+                    ));
+                }
+            }
+            for (index, &slot) in positions.iter().enumerate() {
+                let Some(&source) = positions[index..]
+                    .iter()
+                    .find(|&&i| cli.fields[i].index == Some(index + 1))
+                else {
+                    return Err(syn::Error::new_spanned(
+                        &cli.fields[slot].ident,
+                        "positional indices must be consecutive starting at one",
+                    ));
+                };
+                cli.fields.swap(slot, source);
+            }
         }
         // `#[usage(select)]` on a field is the same declaration as `select = "--format"` on
         // the struct, said where the flag is rather than as a string that has to be kept in
@@ -2254,6 +2281,7 @@ impl Field {
             available_if: Vec::new(),
             select: false,
             display_order: None,
+            index: None,
             value_name: None,
             value_names: Vec::new(),
             required_collection: false,
@@ -2406,6 +2434,7 @@ impl Field {
             available_if: Vec::new(),
             select: false,
             display_order: None,
+            index: None,
             value_name: None,
             value_names: Vec::new(),
             required_collection: false,
@@ -2534,6 +2563,7 @@ impl Field {
             available_if: Vec::new(),
             select: false,
             display_order: None,
+            index: None,
             value_name: None,
             value_names: Vec::new(),
             required_collection: false,
@@ -2696,6 +2726,7 @@ impl Field {
             available_if: Vec::new(),
             select: false,
             display_order: None,
+            index: None,
             value_name: None,
             value_names: Vec::new(),
             required_collection: false,
@@ -2828,6 +2859,7 @@ impl Field {
             available_if: Vec::new(),
             select: false,
             display_order: None,
+            index: None,
             value_name: None,
             value_names: Vec::new(),
             required_collection: false,
@@ -2940,6 +2972,7 @@ impl Field {
         let mut available_if = Vec::new();
         let mut select = false;
         let mut display_order = None;
+        let mut index = None;
         let mut effect = None;
         let mut value_name = None;
         let mut value_names: Vec<String> = Vec::new();
@@ -3246,6 +3279,7 @@ impl Field {
                     "surface" => surface = Some(string_value(&meta)?),
                     "available_if" => available_if.extend(selectors(&meta)?),
                     "display_order" => display_order = Some(int_value(&meta)?),
+                    "index" => index = Some(int_value(&meta)?),
                     "effect" => effect = Some(effect_value(&meta)?),
                     "value_name" => value_name = Some(string_value(&meta)?),
                     "value_names" => value_names = selectors(&meta)?,
@@ -4302,6 +4336,7 @@ impl Field {
             available_if,
             select,
             display_order,
+            index,
             effect,
             value_name,
             value_names,

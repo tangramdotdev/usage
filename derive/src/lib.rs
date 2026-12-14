@@ -298,7 +298,8 @@
 //! | `help_heading = "x"` | the section to list this under in help output |
 //! | `note = "x"` | a semantic note shown in long help and generated documentation |
 //! | `warning = "x"` | a semantic warning shown in long help and generated documentation |
-//! | `display_order = n` | explicit help order; positional parsing still follows declaration order |
+//! | `display_order = n` | explicit help order; does not affect positional parsing |
+//! | `index = 1` | one-based order when every positional has an index |
 //! | `verbatim_doc_comment` | preserve line breaks and whitespace in the doc comment instead of flowing its first paragraph |
 //! | `hide` | keep it out of help and completions |
 //! | `effect = "write"` | what supplying this flag does to the world: `read`, `write` or `destructive`. Also goes on an `Args`, where it says what *running* the command does |
