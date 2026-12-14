@@ -1,5 +1,24 @@
 # Changelog
 
+## [7.6.1](https://github.com/jdx/usage/compare/v7.6.0..v7.6.1) - 2026-12-14
+
+### 🛡️ Security
+
+- **(deps)** update dependency effect to v4.2.0 by [@renovate[bot]](https://github.com/renovate[bot]) in [#1708](https://github.com/jdx/usage/pull/1708)
+- **(deps)** update github actions by [@renovate[bot]](https://github.com/renovate[bot]) in [#1709](https://github.com/jdx/usage/pull/1709)
+- **(deps)** update mise tools to latest by [@renovate[bot]](https://github.com/renovate[bot]) in [#1710](https://github.com/jdx/usage/pull/1710)
+
+### 🔍 Other Changes
+
+- **(ci)** update mbx action to v1.10.0 so empty cache volumes restore from the GitHub cache by [@jdx](https://github.com/jdx) in [#1715](https://github.com/jdx/usage/pull/1715)
+- **(ci)** make the completion publish smoke check pipefail-safe by [@jdx](https://github.com/jdx) in [#1713](https://github.com/jdx/usage/pull/1713)
+
+### 📦️ Dependency Updates
+
+- update ubuntu:26.04 docker digest to a8417de by [@renovate[bot]](https://github.com/renovate[bot]) in [#1714](https://github.com/jdx/usage/pull/1714)
+- lock file maintenance by [@renovate[bot]](https://github.com/renovate[bot]) in [#1711](https://github.com/jdx/usage/pull/1711)
+- bump mbx to 2.1.0 by [@jdx](https://github.com/jdx) in [#1716](https://github.com/jdx/usage/pull/1716)
+
 ## [7.6.0](https://github.com/jdx/usage/compare/v7.5.0..v7.6.0) - 2026-12-07
 
 ### 🚀 Features
