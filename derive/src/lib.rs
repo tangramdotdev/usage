@@ -308,6 +308,8 @@
 //! | `arg_group` | the flags come from the field's type, which derives [`ArgGroup`]; `Vec<T>` preserves a `multiple` group's occurrence order |
 //! | `value_hint = usage_rs::ValueHint::FilePath` | ask the shell for paths, executables, or forwarded command argv |
 //! | `extensions("toml", "yaml")` | limit a file-path hint to these extensions while retaining directories |
+//! | `index = 1` | one-based order when every positional has an index |
+//! | `parse_with = parser` | convert a scalar with a function taking `&str` (`&OsStr` for `OsString` or `PathBuf`) and returning a `Result` |
 //! | `arg` | force a field to be positional |
 //! | `value_name = "NAME"` | a positional name, or the placeholder for a flag value |
 //! | `choices("a", "b")` | accepted values; typed conversion still uses the field type's `FromStr` |
@@ -596,7 +598,7 @@ pub fn derive_value_enum(input: TokenStream) -> TokenStream {
 /// a hand-written group produces, and a missing member of a required one is the same
 /// [`Error::MissingGroup`](usage_argv::Error::MissingGroup). A tuple variant with one field is a
 /// value-taking member such as `Migrate(Source)`; `value_name` and `value_enum` describe that
-/// payload exactly as they do on an ordinary flag.
+/// payload exactly as they do on an ordinary flag. Use `allow_hyphen_values` to accept a detached value beginning with a dash.
 ///
 /// `#[usage(multiple)]` changes the group into an ordered instruction stream. Hold it as
 /// `Vec<Mode>` and every occurrence is returned in argv order, including interleaved variants.

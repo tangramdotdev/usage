@@ -5751,6 +5751,20 @@ fn field_value(field: &Field, omitter: Option<&TokenStream>) -> TokenStream {
         _ => None,
     };
     if let Some(build) = os_target {
+        let convert = if let Some(path) = &field.parse_with {
+            quote! {
+                match #path(&__usage_os) {
+                    ::std::result::Result::Ok(value) => value,
+                    ::std::result::Result::Err(reason) => {
+                        return ::std::result::Result::Err(
+                            usage_argv::invalid_parsed_value(#name, __usage_os.to_string_lossy().into_owned(), &reason),
+                        );
+                    }
+                }
+            }
+        } else {
+            quote!(#build(__usage_os))
+        };
         // Lossless on Unix, where any byte sequence is a filename. On Windows the encoding
         // is WTF-8 and the conversion is partial, so a value that will not convert is
         // reported the same way any other unconvertible value is — never dropped, and never
@@ -5758,7 +5772,7 @@ fn field_value(field: &Field, omitter: Option<&TokenStream>) -> TokenStream {
         let one = |value: TokenStream| {
             quote! {
                 match usage_argv::os_string_from_bytes(#value) {
-                    ::std::result::Result::Ok(__usage_os) => #build(__usage_os),
+                    ::std::result::Result::Ok(__usage_os) => #convert,
                     ::std::result::Result::Err(__usage_bytes) => {
                         return ::std::result::Result::Err(
                             usage_argv::invalid_os_value(#name, __usage_bytes),
@@ -5854,12 +5868,16 @@ fn field_value(field: &Field, omitter: Option<&TokenStream>) -> TokenStream {
                 }
             }};
         }
-        if is_std_string {
+        let parse = if let Some(path) = &field.parse_with {
+            quote!(#path)
+        } else if is_std_string {
             return text;
-        }
+        } else {
+            quote!(::std::str::FromStr::from_str)
+        };
         quote! {{
             let __usage_text = #text;
-            match ::std::str::FromStr::from_str(&__usage_text) {
+            match #parse(&__usage_text) {
                 ::std::result::Result::Ok(parsed) => parsed,
                 ::std::result::Result::Err(reason) => {
                     return ::std::result::Result::Err(
@@ -11063,6 +11081,7 @@ pub fn emit_arg_group(group: &ArgGroup) -> TokenStream {
         let cfg = &member.cfg_attrs;
         let long = &member.name;
         let shorts: Vec<u8> = member.short.map(|short| short as u8).into_iter().collect();
+        let allow_hyphen_values = member.allow_hyphen_values;
         let shape = if member.value_ty.is_some() {
             quote!(usage_argv::Flag::VALUE)
         } else {
@@ -11075,6 +11094,7 @@ pub fn emit_arg_group(group: &ArgGroup) -> TokenStream {
                 name: #long,
                 longs: &[#long],
                 shorts: &[#(#shorts),*],
+                allow_hyphen_values: #allow_hyphen_values,
                 ..#shape
             };
         }

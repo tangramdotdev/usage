@@ -2488,6 +2488,29 @@ impl<'t: 'v, 'a, 'v> Parser<'t, 'a, 'v> {
         }
 
         if token == b"--" {
+            // Route an explicit separator to the default command when there is no root positional.
+            if !self.default_taken
+                && self.next_arg().is_none()
+                && let Some(default) = self.cmd.default_subcommand
+            {
+                return Some(self.enter_default(default));
+            }
+            // Let a separator skip an optional positional that it terminates.
+            if self
+                .next_arg()
+                .is_some_and(|arg| !arg.var && arg.value_terminator == Some(b"--"))
+            {
+                self.arg_pos += 1;
+            }
+            // Pass separators through once the final variadic has started.
+            if self.arg_taken > 0
+                && self.arg_pos + 1 == self.current_args().len()
+                && self
+                    .next_arg()
+                    .is_some_and(|arg| arg.double_dash == DoubleDash::Automatic)
+            {
+                return Some(self.word(token));
+            }
             // `preserve` wants the separator itself as a value, so ask the
             // argument that would receive it before treating it as syntax.
             if self
@@ -2579,6 +2602,13 @@ impl<'t: 'v, 'a, 'v> Parser<'t, 'a, 'v> {
         };
 
         if let Some(flag) = self.find_long(name) {
+            if attached.is_some()
+                && !flag.takes_value
+                && !flag.bool_value
+                && self.unknown_flags == UnknownFlags::Error
+            {
+                return Err(Error::UnexpectedArg { token });
+            }
             let value = if flag.takes_value {
                 match attached {
                     Some(v) => Some(v),
@@ -2605,6 +2635,9 @@ impl<'t: 'v, 'a, 'v> Parser<'t, 'a, 'v> {
         }
 
         if let Some(flag) = self.find_negation(name) {
+            if attached.is_some() && !flag.bool_value && self.unknown_flags == UnknownFlags::Error {
+                return Err(Error::UnexpectedArg { token });
+            }
             return Ok(Event::Flag {
                 flag,
                 value: if flag.bool_value {
@@ -2846,11 +2879,7 @@ impl<'t: 'v, 'a, 'v> Parser<'t, 'a, 'v> {
             // added) as easily as an argument of it, without this function having to decide
             // which — and without yielding two events for one word.
             if let Some(default) = self.cmd.default_subcommand {
-                // `-` joins `--` in being excluded, and for the reason already written above:
-                // a value was never a candidate to *select* anything. `is_flag_like` calls a
-                // lone `-` a value — conventionally stdin — so it passed this guard and
-                // descended, where mise's `run` has no positional and the parse failed.
-                // usage-lib and clap both bind it to the root's own `[TASK]` instead.
+                // Prefer the current command's own positional for a lone dash.
                 let default_accepts_negative = is_negative_number(token)
                     && default
                         .args
@@ -2859,17 +2888,9 @@ impl<'t: 'v, 'a, 'v> Parser<'t, 'a, 'v> {
                 if !self.default_taken
                     && (!is_flag_like(token) || default_accepts_negative)
                     && token != b"--"
-                    && token != b"-"
+                    && (token != b"-" || self.next_arg().is_none())
                 {
-                    self.default_taken = true;
-                    self.descend(default)?;
-                    self.pos -= 1;
-                    // Unlike an explicitly named command, the default command receives the
-                    // word that caused descent. Keep its argv boundary at that word so
-                    // command-level policies and completion callbacks see the same input the
-                    // command parser is about to re-read.
-                    self.cmd_start = self.pos;
-                    return Ok(Event::Command(default));
+                    return self.enter_default(default);
                 }
             }
 
@@ -2967,6 +2988,18 @@ impl<'t: 'v, 'a, 'v> Parser<'t, 'a, 'v> {
             value: token,
             delimit,
         })
+    }
+
+    // Re-read the word that selected the default against the new command.
+    fn enter_default(
+        &mut self,
+        default: &'t Command<'t>,
+    ) -> Result<Event<'t, 'a, 'v>, Error<'t, 'v>> {
+        self.default_taken = true;
+        self.descend(default)?;
+        self.pos -= 1;
+        self.cmd_start = self.pos;
+        Ok(Event::Command(default))
     }
 
     #[inline(never)]

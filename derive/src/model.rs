@@ -340,6 +340,8 @@ pub struct Field {
     /// The alternative is `choices("a", "b")` written on the field, which is the same list
     /// kept in a second place. Both end up in the spec identically.
     pub value_enum: bool,
+    pub parse_with: Option<syn::Path>,
+    pub index: Option<usize>,
     pub help: Option<String>,
     pub long_help: Option<String>,
     /// Structured notes and warnings, in declaration order.
@@ -1317,6 +1319,32 @@ impl Cli {
                 cli.subcommand_negates_reqs,
             )?);
         }
+        // Allow positional order to differ from the declaration order.
+        if cli.fields.iter().any(|f| f.index.is_some()) {
+            let mut positions = Vec::new();
+            for (slot, field) in cli.fields.iter().enumerate() {
+                if matches!(field.kind, Kind::Arg { .. }) {
+                    positions.push(slot);
+                } else if field.index.is_some() {
+                    return Err(syn::Error::new_spanned(
+                        &field.ident,
+                        "only positional arguments take an index",
+                    ));
+                }
+            }
+            for (index, &slot) in positions.iter().enumerate() {
+                let Some(&source) = positions[index..]
+                    .iter()
+                    .find(|&&i| cli.fields[i].index == Some(index + 1))
+                else {
+                    return Err(syn::Error::new_spanned(
+                        &cli.fields[slot].ident,
+                        "positional indices must be consecutive starting at one",
+                    ));
+                };
+                cli.fields.swap(slot, source);
+            }
+        }
         // `#[usage(select)]` on a field is the same declaration as `select = "--format"` on
         // the struct, said where the flag is rather than as a string that has to be kept in
         // step with it. Resolved here, once the fields exist, because the selector is the
@@ -2262,6 +2290,8 @@ impl Field {
             validate: None,
             validate_error: None,
             value_enum: false,
+            parse_with: None,
+            index: None,
             var_min: None,
             var_max: None,
             value_var_min: None,
@@ -2414,6 +2444,8 @@ impl Field {
             validate: None,
             validate_error: None,
             value_enum: false,
+            parse_with: None,
+            index: None,
             var_min: None,
             var_max: None,
             value_var_min: None,
@@ -2542,6 +2574,8 @@ impl Field {
             validate: None,
             validate_error: None,
             value_enum: false,
+            parse_with: None,
+            index: None,
             var_min: None,
             var_max: None,
             value_var_min: None,
@@ -2704,6 +2738,8 @@ impl Field {
             validate: None,
             validate_error: None,
             value_enum: false,
+            parse_with: None,
+            index: None,
             var_min: None,
             var_max: None,
             value_var_min: None,
@@ -2836,6 +2872,8 @@ impl Field {
             validate: None,
             validate_error: None,
             value_enum: false,
+            parse_with: None,
+            index: None,
             var_min: None,
             var_max: None,
             value_var_min: None,
@@ -2968,6 +3006,8 @@ impl Field {
         let mut complete_type: Option<String> = None;
         let mut completion_extensions: Vec<String> = Vec::new();
         let mut value_enum = false;
+        let mut parse_with = None;
+        let mut index = None;
         let mut var_min: Option<usize> = None;
         let mut var_max: Option<usize> = None;
         let mut overrides: Vec<String> = Vec::new();
@@ -3230,6 +3270,17 @@ impl Field {
                                 ));
                             }
                         });
+                    }
+                    "index" => index = Some(int_value(&meta)?),
+                    "parse_with" => {
+                        let value = &meta.require_name_value()?.value;
+                        let Expr::Path(path) = value else {
+                            return Err(syn::Error::new_spanned(
+                                value,
+                                "`parse_with` takes a function, as in `parse_with = parse_format`",
+                            ));
+                        };
+                        parse_with = Some(path.path.clone());
                     }
                     "default_fn" => {
                         let value = &meta.require_name_value()?.value;
@@ -3551,6 +3602,14 @@ impl Field {
                 }
                 _ => {}
             }
+        }
+        if parse_with.is_some()
+            && (value_enum || !matches!(shape, Shape::Optional | Shape::Required))
+        {
+            return Err(syn::Error::new(
+                span,
+                "`parse_with` requires one scalar value without `value_enum`",
+            ));
         }
         if value_enum && !choices.is_empty() {
             return Err(syn::Error::new(
@@ -4088,7 +4147,8 @@ impl Field {
             if terminator.is_empty() {
                 return Err(syn::Error::new(span, "`value_terminator` cannot be empty"));
             }
-            if shape != Shape::Many {
+            if shape != Shape::Many && !(shape == Shape::Optional && !is_flag && terminator == "--")
+            {
                 return Err(syn::Error::new(
                     span,
                     "`value_terminator` only changes a collection; use it on a `Vec<T>` field",
@@ -4313,6 +4373,8 @@ impl Field {
             complete,
             complete_type,
             value_enum,
+            parse_with,
+            index,
             var_min,
             var_max,
             value_var_min,
@@ -6801,6 +6863,7 @@ pub struct ArgGroupMember {
     pub value_name: Option<String>,
     /// Bind the payload through its `ValueEnum` declaration rather than `FromStr`.
     pub value_enum: bool,
+    pub allow_hyphen_values: bool,
     pub cfg_attrs: Vec<syn::Attribute>,
 }
 
@@ -6875,6 +6938,7 @@ impl ArgGroup {
                 value_ty,
                 value_name: None,
                 value_enum: false,
+                allow_hyphen_values: false,
                 cfg_attrs,
             };
             for attr in attrs(&variant.attrs) {
@@ -6888,6 +6952,7 @@ impl ArgGroup {
                         "short" => member.short = Some(char_value(&meta)?),
                         "help" => member.help = Some(string_value(&meta)?),
                         "long_help" => member.long_help = Some(string_value(&meta)?),
+                        "allow_hyphen_values" => member.allow_hyphen_values = flag_value(&meta)?,
                         "hide" => member.hide = flag_value(&meta)?,
                         "value_name" => member.value_name = Some(string_value(&meta)?),
                         "value_enum" => {
@@ -6913,12 +6978,18 @@ impl ArgGroup {
                                 format!(
                                     "unknown option `{other}` on a group member; a variant \
                                      takes `long`, `name`, `short`, `help`, `long_help`, \
-                                     `hide`, `value_name`, or `value_enum` here"
+                                     `hide`, `allow_hyphen_values`, `value_name`, or `value_enum` here"
                                 ),
                             ));
                         }
                     }
                 }
+            }
+            if member.allow_hyphen_values && member.value_ty.is_none() {
+                return Err(syn::Error::new_spanned(
+                    &variant.ident,
+                    "`allow_hyphen_values` requires a value-taking group member",
+                ));
             }
             if member.name.is_empty() {
                 return Err(syn::Error::new_spanned(
