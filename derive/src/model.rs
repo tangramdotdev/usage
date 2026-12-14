@@ -340,6 +340,7 @@ pub struct Field {
     /// The alternative is `choices("a", "b")` written on the field, which is the same list
     /// kept in a second place. Both end up in the spec identically.
     pub value_enum: bool,
+    pub value_parser: Option<syn::Path>,
     pub help: Option<String>,
     pub long_help: Option<String>,
     /// Structured notes and warnings, in declaration order.
@@ -2290,6 +2291,7 @@ impl Field {
             validate: None,
             validate_error: None,
             value_enum: false,
+            value_parser: None,
             var_min: None,
             var_max: None,
             value_var_min: None,
@@ -2443,6 +2445,7 @@ impl Field {
             validate: None,
             validate_error: None,
             value_enum: false,
+            value_parser: None,
             var_min: None,
             var_max: None,
             value_var_min: None,
@@ -2572,6 +2575,7 @@ impl Field {
             validate: None,
             validate_error: None,
             value_enum: false,
+            value_parser: None,
             var_min: None,
             var_max: None,
             value_var_min: None,
@@ -2735,6 +2739,7 @@ impl Field {
             validate: None,
             validate_error: None,
             value_enum: false,
+            value_parser: None,
             var_min: None,
             var_max: None,
             value_var_min: None,
@@ -2868,6 +2873,7 @@ impl Field {
             validate: None,
             validate_error: None,
             value_enum: false,
+            value_parser: None,
             var_min: None,
             var_max: None,
             value_var_min: None,
@@ -3001,6 +3007,7 @@ impl Field {
         let mut complete_type: Option<String> = None;
         let mut completion_extensions: Vec<String> = Vec::new();
         let mut value_enum = false;
+        let mut value_parser = None;
         let mut var_min: Option<usize> = None;
         let mut var_max: Option<usize> = None;
         let mut overrides: Vec<String> = Vec::new();
@@ -3264,6 +3271,22 @@ impl Field {
                             }
                         });
                     }
+                    "value_parser" => {
+                        let value = &meta.require_name_value()?.value;
+                        if matches!(value, Expr::Array(_)) {
+                            return Err(syn::Error::new_spanned(
+                                value,
+                                "an array in `value_parser` is a clap compatibility spelling; use `choices(...)` instead",
+                            ));
+                        }
+                        let Expr::Path(path) = value else {
+                            return Err(syn::Error::new_spanned(
+                                value,
+                                "`value_parser` takes a function, as in `value_parser = parse_format`",
+                            ));
+                        };
+                        value_parser = Some(path.path.clone());
+                    }
                     "default_fn" => {
                         let value = &meta.require_name_value()?.value;
                         let Expr::Path(path) = value else {
@@ -3290,7 +3313,6 @@ impl Field {
                             variadic = true;
                         }
                     }
-                    "value_parser" => return Err(legacy_option(&meta, "choices(...)")),
                     // Help text a doc comment cannot carry. A comment's first paragraph is
                     // read the way Rust reads one — line breaks inside it are spaces — so
                     // help whose breaks are meant literally has to be given directly.
@@ -3338,7 +3360,7 @@ impl Field {
                                  `short`, `negate`, `global`, `var`, `variadic`, \
                                  `count`, `action`, `hide`, `hide_default_value`, `hide_env`, `hide_env_values`, `deprecated`, `deprecated_warn_at`, `deprecated_remove_at`, \
                                  `hide_possible_values`, `hide_short_help`, `hide_long_help`, \
-                                 `arg`, `env`, `env_fallback`, `deprecated_env`, `default`, `default_value_t`, `default_fn`, `default_note`, `choices`, `validate`, \
+                                 `arg`, `env`, `env_fallback`, `deprecated_env`, `default`, `default_value_t`, `default_fn`, `default_note`, `value_parser`, `choices`, `validate`, \
                                  `validate_error`, \
                                  `var_min`, `var_max`, `value_enum`, `value_hint`, `overrides`, \
                                  `conflicts`, `requires`, `group`, `exclusive`, \
@@ -3585,6 +3607,14 @@ impl Field {
                 }
                 _ => {}
             }
+        }
+        if value_parser.is_some()
+            && (value_enum || !matches!(shape, Shape::Optional | Shape::Required))
+        {
+            return Err(syn::Error::new(
+                span,
+                "`value_parser` requires one scalar value without `value_enum`",
+            ));
         }
         if value_enum && !choices.is_empty() {
             return Err(syn::Error::new(
@@ -4348,6 +4378,7 @@ impl Field {
             complete,
             complete_type,
             value_enum,
+            value_parser,
             var_min,
             var_max,
             value_var_min,
