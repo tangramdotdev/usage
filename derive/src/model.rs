@@ -4088,7 +4088,8 @@ impl Field {
             if terminator.is_empty() {
                 return Err(syn::Error::new(span, "`value_terminator` cannot be empty"));
             }
-            if shape != Shape::Many {
+            if shape != Shape::Many && !(shape == Shape::Optional && !is_flag && terminator == "--")
+            {
                 return Err(syn::Error::new(
                     span,
                     "`value_terminator` only changes a collection; use it on a `Vec<T>` field",

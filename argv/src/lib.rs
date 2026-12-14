@@ -2496,6 +2496,13 @@ impl<'t: 'v, 'a, 'v> Parser<'t, 'a, 'v> {
             {
                 return Some(self.word(token));
             }
+            // Let a separator skip an optional positional that it terminates.
+            if self
+                .next_arg()
+                .is_some_and(|arg| !arg.var && arg.value_terminator == Some(b"--"))
+            {
+                self.arg_pos += 1;
+            }
             self.flags_stopped = true;
             self.separator_seen = true;
             // An explicit separator unlocks any argument that required one, even
