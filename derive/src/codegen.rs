@@ -841,7 +841,7 @@ pub fn emit(cli: &Cli) -> TokenStream {
             ///
             /// [`Self::parse`] with the layer beside the struct: it prints a help page or
             /// a version and leaves, and renders a failure to stderr with exit 2.
-            pub fn parse_with_settings() -> (Self, #config::CliLayer) {
+            pub fn value_parser_settings() -> (Self, #config::CliLayer) {
                 #parse_preamble
                 // The same as `parse`: this is an entry point that *is* the process, so it is
                 // one of the two that may write to stderr, and a failure prints nothing about
@@ -1861,7 +1861,7 @@ pub fn emit(cli: &Cli) -> TokenStream {
                 /// command-line program does: the message on stderr, and a non-zero status.
                 /// `parse_from` hands the error back instead, for a library embedding this
                 /// that wants to decide. One copy, shared by `parse` and by
-                /// `parse_with_settings` when settings are bound.
+                /// `value_parser_settings` when settings are bound.
                 fn __usage_exit_on_error<'v>(
                     __usage_error: usage_argv::Error<'static, 'v>,
                     __usage_all_refs: &[&'v ::std::ffi::OsStr],
@@ -5751,6 +5751,20 @@ fn field_value(field: &Field, omitter: Option<&TokenStream>) -> TokenStream {
         _ => None,
     };
     if let Some(build) = os_target {
+        let convert = if let Some(path) = &field.value_parser {
+            quote! {
+                match #path(&__usage_os) {
+                    ::std::result::Result::Ok(value) => value,
+                    ::std::result::Result::Err(reason) => {
+                        return ::std::result::Result::Err(
+                            usage_argv::invalid_parsed_value(#name, __usage_os.to_string_lossy().into_owned(), &reason),
+                        );
+                    }
+                }
+            }
+        } else {
+            quote!(#build(__usage_os))
+        };
         // Lossless on Unix, where any byte sequence is a filename. On Windows the encoding
         // is WTF-8 and the conversion is partial, so a value that will not convert is
         // reported the same way any other unconvertible value is — never dropped, and never
@@ -5758,7 +5772,7 @@ fn field_value(field: &Field, omitter: Option<&TokenStream>) -> TokenStream {
         let one = |value: TokenStream| {
             quote! {
                 match usage_argv::os_string_from_bytes(#value) {
-                    ::std::result::Result::Ok(__usage_os) => #build(__usage_os),
+                    ::std::result::Result::Ok(__usage_os) => #convert,
                     ::std::result::Result::Err(__usage_bytes) => {
                         return ::std::result::Result::Err(
                             usage_argv::invalid_os_value(#name, __usage_bytes),
@@ -5854,12 +5868,16 @@ fn field_value(field: &Field, omitter: Option<&TokenStream>) -> TokenStream {
                 }
             }};
         }
-        if is_std_string {
+        let parse = if let Some(path) = &field.value_parser {
+            quote!(#path)
+        } else if is_std_string {
             return text;
-        }
+        } else {
+            quote!(::std::str::FromStr::from_str)
+        };
         quote! {{
             let __usage_text = #text;
-            match ::std::str::FromStr::from_str(&__usage_text) {
+            match #parse(&__usage_text) {
                 ::std::result::Result::Ok(parsed) => parsed,
                 ::std::result::Result::Err(reason) => {
                     return ::std::result::Result::Err(
